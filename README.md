@@ -2,7 +2,7 @@
 
 > Dashboard interaktif yang memvisualisasikan 499 kejadian gempa bumi global bermagnitudo ≥ 4.5 selama 30 hari terakhir (22 November – 22 Desember 2026) menggunakan data resmi dari USGS Earthquake Hazards Program.
 
-🌐 Demo: https://[isi-link-vercel-anda].vercel.app
+🌐 Demo: https://uasvisdat-ochre.vercel.app/
 
 ## Isi Dashboard
 - Chart 1: **Tren Frekuensi Gempa Harian (Line Chart)** — menampilkan jumlah kejadian gempa per hari (M ≥ 4.5 dan M ≥ 5.0) selama 30 hari terakhir.
