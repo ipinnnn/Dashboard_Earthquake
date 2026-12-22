@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Gempa Bumi Global (M ≥ 4.5) — Visualisasi Data</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="hero-header fade-in" style="--delay: 0ms;">
+      <div class="hero-content">
+        <div class="badge-row">
+          <span class="badge badge-live">
+            <span class="pulse-dot"></span>
+            Data Nyata USGS · 30 Hari Terakhir
+          </span>
+          <span class="badge badge-author">Nadhif Atha Zaki · 2311102007</span>
+        </div>
+        <h1>Dashboard Aktivitas Gempa Bumi Global (M ≥ 4.5)</h1>
+        <p class="hero-subtitle">
+          Eksplorasi interaktif 499 kejadian gempa bumi signifikan di seluruh dunia periode
+          <strong>22 November – 22 Desember 2026</strong> berdasarkan magnitudo, kedalaman, tren harian, dan sebaran wilayah.
+        </p>
+      </div>
+      <div class="hero-source">
+        <span class="source-label">Sumber Data Resmi:</span>
+        <a
+          href="https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_month.csv"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="source-link"
+        >
+          USGS Earthquake Hazards Program (4.5_month.csv) ↗
+        </a>
+      </div>
+    </header>
+
+    <!-- Filter Controls -->
+    <section class="filter-bar fade-in" style="--delay: 80ms;" aria-label="Filter Data Gempa">
+      <div class="filter-group">
+        <label for="regionFilter">Wilayah / Kawasan</label>
+        <select id="regionFilter">
+          <option value="ALL">Semua Wilayah (Global)</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label for="magFilter">Magnitudo Minimum</label>
+        <select id="magFilter">
+          <option value="4.5">Semua (M ≥ 4.5)</option>
+          <option value="5.0">Menengah–Kuat (M ≥ 5.0)</option>
+          <option value="5.5">Kuat (M ≥ 5.5)</option>
+          <option value="6.0">Sangat Kuat (M ≥ 6.0)</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label for="depthFilter">Kategori Kedalaman</label>
+        <select id="depthFilter">
+          <option value="ALL">Semua Kedalaman</option>
+          <option value="shallow">Dangkal (&lt; 70 km)</option>
+          <option value="intermediate">Menengah (70 – 300 km)</option>
+          <option value="deep">Dalam (&gt; 300 km)</option>
+        </select>
+      </div>
+
+      <div class="filter-actions">
+        <button id="resetBtn" type="button" class="btn-reset">Reset Filter</button>
+      </div>
+    </section>
+
+    <!-- KPI Cards -->
+    <section class="kpi-grid fade-in" style="--delay: 140ms;" aria-label="Ringkasan Statistik">
+      <article class="kpi-card">
+        <div class="kpi-label">Total Kejadian Gempa</div>
+        <div class="kpi-value" id="kpiTotal">0</div>
+        <div class="kpi-meta" id="kpiTotalMeta">Dari 499 data USGS</div>
+      </article>
+
+      <article class="kpi-card kpi-highlight">
+        <div class="kpi-label">Magnitudo Maksimum</div>
+        <div class="kpi-value" id="kpiMaxMag">0.0 M</div>
+        <div class="kpi-meta" id="kpiMaxPlace">-</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-label">Rata-rata Magnitudo</div>
+        <div class="kpi-value" id="kpiAvgMag">0.00 M</div>
+        <div class="kpi-meta">Skala magnitudo momen/body</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-label">Rata-rata Kedalaman</div>
+        <div class="kpi-value" id="kpiAvgDepth">0.0 km</div>
+        <div class="kpi-meta" id="kpiDepthMeta">Sebaran hiposenter</div>
+      </article>
+    </section>
+
+    <!-- Charts Grid -->
+    <main class="charts-grid">
+      <!-- Chart 1: Line Chart -->
+      <section class="chart-card chart-wide fade-in" style="--delay: 200ms;">
+        <div class="chart-header">
+          <div>
+            <h2>1. Tren Frekuensi Gempa Harian (30 Hari)</h2>
+            <p class="chart-desc">
+              Perbandingan total gempa harian dan gempa kuat (M ≥ 5.0). Klik legend untuk menyembunyikan/menampilkan seri data.
+            </p>
+          </div>
+          <span class="chart-tag">Line Chart</span>
+        </div>
+        <div class="chart-container">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </section>
+
+      <!-- Chart 2: Bar Chart -->
+      <section class="chart-card fade-in" style="--delay: 260ms;">
+        <div class="chart-header">
+          <div>
+            <h2>2. Top 10 Wilayah Aktivitas Gempa</h2>
+            <p class="chart-desc">Jumlah kejadian gempa terbanyak berdasarkan wilayah/negara pada dataset terfilter.</p>
+          </div>
+          <span class="chart-tag">Bar Chart</span>
+        </div>
+        <div class="chart-container">
+          <canvas id="regionChart"></canvas>
+        </div>
+      </section>
+
+      <!-- Chart 3: Doughnut Chart -->
+      <section class="chart-card fade-in" style="--delay: 320ms;">
+        <div class="chart-header">
+          <div>
+            <h2>3. Proporsi Kategori Kedalaman</h2>
+            <p class="chart-desc">Klasifikasi seismologi: Dangkal (&lt;70 km), Menengah (70–300 km), Dalam (&gt;300 km).</p>
+          </div>
+          <span class="chart-tag">Doughnut Chart</span>
+        </div>
+        <div class="chart-container chart-container-doughnut">
+          <canvas id="depthChart"></canvas>
+        </div>
+      </section>
+
+      <!-- Chart 4: Scatter Plot -->
+      <section class="chart-card chart-wide fade-in" style="--delay: 380ms;">
+        <div class="chart-header">
+          <div>
+            <h2>4. Korelasi Kedalaman (km) vs Magnitudo (M)</h2>
+            <p class="chart-desc">
+              Sebaran dua variabel numerik untuk mengamati hubungan kedalaman hiposenter terhadap kekuatan gempa. Arahkan kursor ke titik untuk detail kejadian.
+            </p>
+          </div>
+          <span class="chart-tag">Scatter Plot</span>
+        </div>
+        <div class="chart-container">
+          <canvas id="scatterChart"></canvas>
+        </div>
+      </section>
+    </main>
+
+    <!-- Data Table Section -->
+    <section class="table-card fade-in" style="--delay: 440ms;">
+      <div class="chart-header">
+        <div>
+          <h2>Daftar 10 Gempa Terkuat (Sesuai Filter)</h2>
+          <p class="chart-desc">Menampilkan catatan aktual dari dataset USGS untuk verifikasi data.</p>
+        </div>
+        <span class="chart-tag" id="tableCountBadge">Menampilkan 10 dari 499</span>
+      </div>
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Waktu (UTC)</th>
+              <th>Lokasi</th>
+              <th>Magnitudo</th>
+              <th>Kedalaman</th>
+              <th>Kategori</th>
+            </tr>
+          </thead>
+          <tbody id="quakeTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="app-footer fade-in" style="--delay: 500ms;">
+      <div>
+        <strong>Proyek Akhir CAK4XBB3 Visualisasi Data</strong> · Fakultas Informatika, Telkom University
+      </div>
+      <div>
+        Disusun oleh <strong>Nadhif Atha Zaki</strong> (NIM: 2311102007) · Sumber Data:
+        <a href="https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_month.csv" target="_blank" rel="noopener noreferrer">
+          USGS Earthquake API (4.5_month.csv)
+        </a>
+      </div>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
