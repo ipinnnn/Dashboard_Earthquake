@@ -43,7 +43,7 @@ function getThemePalette(theme) {
       grid: 'rgba(203, 213, 225, 0.12)',
       tooltipBg: '#0b1018',
       tooltipText: '#f8fafc',
-      lineMain: '#e2c7a8',
+      lineMain: '#5edfff',
       lineStrong: '#f59e0b',
       barColor: '#4ade80',
       depthColors: ['#34d399', '#d97706', '#94a3b8'],
