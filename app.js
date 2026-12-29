@@ -1,4 +1,5 @@
 const THEME_KEY = 'earthquake_dashboard_theme';
+const DRAWER_BTN_TOP_KEY = 'earthquake_drawer_btn_top';
 const CSV_PATHS = ['../Dataset/4.5_month.csv', './Dataset/4.5_month.csv', 'DATASET/4.5_month.csv'];
 
 const FALLBACK_DATA = [
@@ -13,11 +14,26 @@ const FALLBACK_DATA = [
 const state = {
   raw: [],
   filtered: [],
-  charts: {}
+  charts: {},
+  flowRafId: null
 };
 
 function isMobileViewport() {
   return window.innerWidth <= 680;
+}
+
+function isDrawerBreakpoint() {
+  return window.innerWidth <= 768;
+}
+
+function hexToRgba(hex, alpha) {
+  const clean = hex.replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  const num = Number.parseInt(full, 16);
+  const r = (num >> 16) & 255;
+  const g = (num >> 8) & 255;
+  const b = num & 255;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 function getThemePalette(theme) {
@@ -32,7 +48,9 @@ function getThemePalette(theme) {
       barColor: '#4ade80',
       depthColors: ['#34d399', '#d97706', '#94a3b8'],
       scatterColors: ['#34d399', '#f59e0b', '#cbd5e1'],
-      pointBorder: '#172030'
+      pointBorder: '#172030',
+      softShadow: 'rgba(0, 0, 0, 0.45)',
+      highlight: 'rgba(255, 255, 255, 0.28)'
     };
   }
   return {
@@ -40,12 +58,14 @@ function getThemePalette(theme) {
     grid: 'rgba(15, 23, 42, 0.08)',
     tooltipBg: '#0f172a',
     tooltipText: '#f8fafc',
-    lineMain: '#4b3324',
+    lineMain: '#0f172a',
     lineStrong: '#d97706',
-    barColor: '#2d4a3e',
-    depthColors: ['#2d4a3e', '#9c5221', '#334155'],
-    scatterColors: ['#22c55e', '#b45309', '#334155'],
-    pointBorder: '#ffffff'
+    barColor: '#007029',
+    depthColors: ['#007029', '#9c5221', '#334155'],
+    scatterColors: ['#007029', '#b45309', '#334155'],
+    pointBorder: '#ffffff',
+    softShadow: 'rgba(15, 23, 42, 0.18)',
+    highlight: 'rgba(255, 255, 255, 0.42)'
   };
 }
 
@@ -76,6 +96,114 @@ function initThemeToggle() {
       setTheme(e.target.checked ? 'dark' : 'light');
     });
   }
+}
+
+function clampDrawerBtnTop(topPx) {
+  const btn = document.getElementById('sidebarToggle');
+  const btnH = btn ? btn.offsetHeight || 46 : 46;
+  const minTop = 14;
+  const maxTop = Math.max(minTop, window.innerHeight - btnH - 14);
+  return Math.min(maxTop, Math.max(minTop, topPx));
+}
+
+function applyDrawerBtnTop(topPx) {
+  const btn = document.getElementById('sidebarToggle');
+  const clamped = clampDrawerBtnTop(topPx);
+  if (btn) btn.style.top = `${clamped}px`;
+  return clamped;
+}
+
+function setSidebarOpen(isOpen) {
+  const drawer = document.getElementById('sidebarDrawer');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  const toggleBtn = document.getElementById('sidebarToggle');
+
+  const shouldOpen = Boolean(isOpen) && isDrawerBreakpoint();
+  if (drawer) drawer.classList.toggle('is-open', shouldOpen);
+  if (backdrop) backdrop.classList.toggle('is-open', shouldOpen);
+  if (toggleBtn) toggleBtn.setAttribute('aria-expanded', String(shouldOpen));
+  document.body.classList.toggle('drawer-open', shouldOpen);
+  document.body.style.overflow = shouldOpen ? 'hidden' : '';
+}
+
+function initSidebarDrawer() {
+  const toggleBtn = document.getElementById('sidebarToggle');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  const drawer = document.getElementById('sidebarDrawer');
+
+  const savedTop = Number.parseFloat(localStorage.getItem(DRAWER_BTN_TOP_KEY) || '');
+  applyDrawerBtnTop(!Number.isNaN(savedTop) ? savedTop : 96);
+
+  if (toggleBtn) {
+    let isDown = false;
+    let hasMoved = false;
+    let startY = 0;
+    let startTop = 96;
+    let ignoreMouseUntil = 0;
+
+    const getClientY = (e) => {
+      if (e.touches && e.touches.length) return e.touches[0].clientY;
+      if (e.changedTouches && e.changedTouches.length) return e.changedTouches[0].clientY;
+      return e.clientY;
+    };
+
+    const onStart = (e) => {
+      if (!isDrawerBreakpoint()) return;
+      if (e.type === 'mousedown' && Date.now() < ignoreMouseUntil) return;
+
+      isDown = true;
+      hasMoved = false;
+      startY = getClientY(e);
+      startTop = toggleBtn.getBoundingClientRect().top;
+      toggleBtn.classList.add('is-dragging');
+    };
+
+    const onMove = (e) => {
+      if (!isDown || !isDrawerBreakpoint()) return;
+      const deltaY = getClientY(e) - startY;
+      if (Math.abs(deltaY) > 6) hasMoved = true;
+      if (!hasMoved) return;
+      if (e.cancelable) e.preventDefault();
+      applyDrawerBtnTop(startTop + deltaY);
+    };
+
+    const onEnd = (e) => {
+      if (!isDown) return;
+      if (e.type === 'touchend' || e.type === 'touchcancel') {
+        ignoreMouseUntil = Date.now() + 500;
+        if (e.cancelable) e.preventDefault();
+      }
+
+      isDown = false;
+      toggleBtn.classList.remove('is-dragging');
+
+      if (hasMoved) {
+        const currentTop = toggleBtn.getBoundingClientRect().top;
+        localStorage.setItem(DRAWER_BTN_TOP_KEY, String(applyDrawerBtnTop(currentTop)));
+        return;
+      }
+
+      const isOpen = drawer?.classList.contains('is-open');
+      setSidebarOpen(!isOpen);
+    };
+
+    toggleBtn.addEventListener('mousedown', onStart);
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onEnd);
+
+    toggleBtn.addEventListener('touchstart', onStart, { passive: true });
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onEnd, { passive: false });
+    window.addEventListener('touchcancel', onEnd, { passive: false });
+  }
+
+  if (backdrop) {
+    backdrop.addEventListener('click', () => setSidebarOpen(false));
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') setSidebarOpen(false);
+  });
 }
 
 function splitCSVLine(line) {
@@ -168,7 +296,7 @@ function animateNumber(el, target, decimals = 0, suffix = '') {
   if (!el) return;
   const startVal = Number.parseFloat(el.dataset.val || '0') || 0;
   const startTime = performance.now();
-  const duration = 450;
+  const duration = 800;
 
   function step(now) {
     const progress = Math.min((now - startTime) / duration, 1);
@@ -198,6 +326,17 @@ function populateRegionFilter(records) {
     opt.textContent = region;
     select.appendChild(opt);
   });
+}
+
+function updateFilterSummary(regionVal, magMin, depthVal, count) {
+  const el = document.getElementById('filterActiveMeta');
+  if (!el) return;
+
+  const regionLabel = regionVal === 'ALL' ? 'Global' : regionVal;
+  const depthLabel =
+    depthVal === 'ALL' ? 'Semua kedalaman' : getDepthLabel(depthVal).split(' ')[0];
+
+  el.textContent = `${count} data · ${regionLabel} · M ≥ ${magMin.toFixed(1)} · ${depthLabel}`;
 }
 
 function updateKPIs(records, totalAll) {
@@ -237,18 +376,153 @@ function updateKPIs(records, totalAll) {
 }
 
 function destroyCharts() {
+  if (state.flowRafId) {
+    cancelAnimationFrame(state.flowRafId);
+    state.flowRafId = null;
+  }
   Object.values(state.charts).forEach((ch) => {
     if (ch && typeof ch.destroy === 'function') ch.destroy();
   });
   state.charts = {};
 }
 
+// Plugin 3D soft tanpa sudut untuk Bar horizontal (capsule/cylinder shading)
+const soft3DBarPlugin = {
+  id: 'soft3DBarPlugin',
+  beforeDatasetsDraw(chart, _args, opts) {
+    const { ctx, chartArea } = chart;
+    if (!chartArea) return;
+    ctx.save();
+    ctx.shadowColor = opts?.shadowColor || 'rgba(15, 23, 42, 0.18)';
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetX = 3;
+    ctx.shadowOffsetY = 5;
+  },
+  afterDatasetsDraw(chart, _args, opts) {
+    const { ctx } = chart;
+    const meta = chart.getDatasetMeta(0);
+    if (!meta || !meta.data) return;
+
+    ctx.save();
+    ctx.shadowColor = 'transparent';
+    meta.data.forEach((bar) => {
+      const { x, y, base, height } = bar;
+      const left = Math.min(x, base);
+      const width = Math.abs(x - base);
+      if (width <= 1 || height <= 1) return;
+
+      const grad = ctx.createLinearGradient(0, y - height / 2, 0, y + height / 2);
+      grad.addColorStop(0, opts?.highlight || 'rgba(255,255,255,0.35)');
+      grad.addColorStop(0.45, 'rgba(255,255,255,0.04)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.18)');
+
+      ctx.beginPath();
+      ctx.roundRect(left, y - height / 2, width, height, height / 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+};
+
+// Plugin 3D soft tanpa sudut untuk Doughnut (soft bevel & shadow)
+const soft3DDoughnutPlugin = {
+  id: 'soft3DDoughnutPlugin',
+  beforeDatasetsDraw(chart, _args, opts) {
+    const { ctx } = chart;
+    ctx.save();
+    ctx.shadowColor = opts?.shadowColor || 'rgba(15, 23, 42, 0.22)';
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 9;
+  },
+  afterDatasetsDraw(chart, _args, opts) {
+    const { ctx } = chart;
+    const meta = chart.getDatasetMeta(0);
+    if (!meta || !meta.data || !meta.data.length) return;
+
+    const first = meta.data[0];
+    const cx = first.x;
+    const cy = first.y;
+    const outerR = first.outerRadius;
+    const innerR = first.innerRadius;
+
+    ctx.save();
+    ctx.shadowColor = 'transparent';
+
+    const sheen = ctx.createRadialGradient(
+      cx - outerR * 0.2,
+      cy - outerR * 0.25,
+      innerR * 0.85,
+      cx,
+      cy,
+      outerR * 1.05
+    );
+    sheen.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    sheen.addColorStop(0.55, opts?.highlight || 'rgba(255, 255, 255, 0.14)');
+    sheen.addColorStop(1, 'rgba(0, 0, 0, 0.18)');
+
+    meta.data.forEach((arc) => {
+      const props = arc.getProps(['startAngle', 'endAngle', 'innerRadius', 'outerRadius'], true);
+      ctx.beginPath();
+      ctx.arc(cx, cy, props.outerRadius, props.startAngle, props.endAngle, false);
+      ctx.arc(cx, cy, props.innerRadius, props.endAngle, props.startAngle, true);
+      ctx.closePath();
+      ctx.fillStyle = sheen;
+      ctx.fill();
+    });
+
+    ctx.restore();
+  }
+};
+
+// Animasi garis mengalir dari kiri ke kanan (dari kosong -> penuh halus)
+function startLineLeftToRightFlow(chart) {
+  if (!chart) return;
+  const duration = 1600;
+  const startTime = performance.now();
+  chart.$flowProgress = 0;
+
+  function tick(now) {
+    if (!state.charts.trend || state.charts.trend !== chart) return;
+    const t = Math.min((now - startTime) / duration, 1);
+    const eased = 1 - (1 - t) ** 1;
+    chart.$flowProgress = eased;
+    chart.draw();
+    if (t < 1) {
+      state.flowRafId = requestAnimationFrame(tick);
+    } else {
+      state.flowRafId = null;
+    }
+  }
+
+  state.flowRafId = requestAnimationFrame(tick);
+}
+
+const lineFlowClipPlugin = {
+  id: 'lineFlowClipPlugin',
+  beforeDatasetsDraw(chart) {
+    const area = chart.chartArea;
+    if (!area) return;
+    const progress = typeof chart.$flowProgress === 'number' ? chart.$flowProgress : 1;
+    const clipWidth = Math.max(0, (area.right - area.left) * progress);
+
+    chart.ctx.save();
+    chart.ctx.beginPath();
+    chart.ctx.rect(area.left - 2, area.top - 10, clipWidth + 4, area.bottom - area.top + 20);
+    chart.ctx.clip();
+  },
+  afterDatasetsDraw(chart) {
+    chart.ctx.restore();
+  }
+};
+
 function renderCharts(records) {
   destroyCharts();
   const pal = getThemePalette(getCurrentTheme());
   const isMobile = isMobileViewport();
 
-  // 1. Line Chart: Tren Harian
+  // 1. Line Chart: Tren Harian (mengalir dari kiri ke kanan)
   const byDate = new Map();
   records.forEach((r) => {
     const key = r.time.slice(0, 10);
@@ -262,7 +536,7 @@ function renderCharts(records) {
 
   const trendCtx = document.getElementById('trendChart');
   if (trendCtx) {
-    state.charts.trend = new Chart(trendCtx, {
+    const trendChart = new Chart(trendCtx, {
       type: 'line',
       data: {
         labels: dateLabels,
@@ -271,9 +545,10 @@ function renderCharts(records) {
             label: 'Total Gempa (M ≥ 4.5)',
             data: dates.map((d) => byDate.get(d).total),
             borderColor: pal.lineMain,
-            backgroundColor: pal.lineMain,
-            borderWidth: 2.4,
-            tension: 0.35,
+            backgroundColor: hexToRgba(pal.lineMain, 0.14),
+            borderWidth: 2.5,
+            tension: 0.38,
+            fill: true,
             pointRadius: isMobile ? 1.8 : 2.5,
             pointBorderColor: pal.pointBorder
           },
@@ -281,9 +556,10 @@ function renderCharts(records) {
             label: 'Gempa Kuat (M ≥ 5.0)',
             data: dates.map((d) => byDate.get(d).strong),
             borderColor: pal.lineStrong,
-            backgroundColor: pal.lineStrong,
-            borderWidth: 2.2,
-            tension: 0.35,
+            backgroundColor: hexToRgba(pal.lineStrong, 0.1),
+            borderWidth: 2.3,
+            tension: 0.38,
+            fill: true,
             pointRadius: isMobile ? 1.8 : 2.5,
             pointBorderColor: pal.pointBorder
           }
@@ -292,6 +568,7 @@ function renderCharts(records) {
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        animation: false,
         interaction: { mode: 'index', intersect: false },
         plugins: {
           legend: {
@@ -300,13 +577,33 @@ function renderCharts(records) {
               usePointStyle: true,
               boxWidth: isMobile ? 8 : 12,
               padding: isMobile ? 10 : 16,
-              font: { size: isMobile ? 11 : 12 }
+              font: { size: isMobile ? 11 : 12 },
+              generateLabels(chart) {
+                const base = Chart.defaults.plugins.legend.labels.generateLabels(chart);
+                const colors = [pal.lineMain, pal.lineStrong];
+                return base.map((item, idx) => ({
+                  ...item,
+                  fillStyle: colors[idx] ?? item.fillStyle,
+                  strokeStyle: colors[idx] ?? item.strokeStyle,
+                  lineWidth: 2
+                }));
+              }
             }
           },
           tooltip: {
             backgroundColor: pal.tooltipBg,
             titleColor: pal.tooltipText,
-            bodyColor: pal.tooltipText
+            bodyColor: pal.tooltipText,
+            callbacks: {
+              labelColor(ctx) {
+                const colors = [pal.lineMain, pal.lineStrong];
+                const c = colors[ctx.datasetIndex] ?? ctx.dataset.borderColor;
+                return {
+                  borderColor: c,
+                  backgroundColor: c
+                };
+              }
+            }
           }
         },
         scales: {
@@ -326,11 +623,14 @@ function renderCharts(records) {
             grid: { color: pal.grid }
           }
         }
-      }
+      },
+      plugins: [lineFlowClipPlugin]
     });
+    state.charts.trend = trendChart;
+    startLineLeftToRightFlow(trendChart);
   }
 
-  // 2. Doughnut Chart: Kategori Kedalaman
+  // 2. Doughnut Chart: Kategori Kedalaman (3D soft tanpa sudut)
   const depthCounts = { shallow: 0, intermediate: 0, deep: 0 };
   records.forEach((r) => {
     depthCounts[r.depthCat] += 1;
@@ -346,7 +646,11 @@ function renderCharts(records) {
           {
             data: [depthCounts.shallow, depthCounts.intermediate, depthCounts.deep],
             backgroundColor: pal.depthColors,
-            borderWidth: 0
+            borderColor: pal.pointBorder,
+            borderWidth: 0,
+            borderRadius: 10,
+            spacing: 0,
+            hoverOffset: 8
           }
         ]
       },
@@ -355,6 +659,10 @@ function renderCharts(records) {
         maintainAspectRatio: false,
         cutout: '56%',
         plugins: {
+          soft3DDoughnutPlugin: {
+            shadowColor: pal.softShadow,
+            highlight: pal.highlight
+          },
           legend: {
             position: 'bottom',
             labels: {
@@ -369,11 +677,12 @@ function renderCharts(records) {
             bodyColor: pal.tooltipText
           }
         }
-      }
+      },
+      plugins: [soft3DDoughnutPlugin]
     });
   }
 
-  // 3. Bar Chart: Top 10 Wilayah
+  // 3. Bar Chart: Top 10 Wilayah (3D soft tanpa sudut)
   const regionMap = new Map();
   records.forEach((r) => regionMap.set(r.region, (regionMap.get(r.region) || 0) + 1));
   const topRegions = [...regionMap.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
@@ -389,7 +698,10 @@ function renderCharts(records) {
             label: 'Jumlah Kejadian',
             data: topRegions.map(([, count]) => count),
             backgroundColor: pal.barColor,
-            borderRadius: 6
+            borderRadius: 4,
+            borderSkipped: false,
+            barPercentage: 0.72,
+            categoryPercentage: 0.82
           }
         ]
       },
@@ -398,6 +710,10 @@ function renderCharts(records) {
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
+          soft3DBarPlugin: {
+            shadowColor: pal.softShadow,
+            highlight: pal.highlight
+          },
           legend: { display: false },
           tooltip: {
             backgroundColor: pal.tooltipBg,
@@ -416,7 +732,8 @@ function renderCharts(records) {
             grid: { display: false }
           }
         }
-      }
+      },
+      plugins: [soft3DBarPlugin]
     });
   }
 
@@ -524,30 +841,53 @@ function applyFilters() {
     return true;
   });
 
+  updateFilterSummary(regionVal, magMin, depthVal, state.filtered.length);
   updateKPIs(state.filtered, state.raw.length);
   renderCharts(state.filtered);
   renderTable(state.filtered, state.raw.length);
 }
 
 let resizeTimer = null;
+let prevIsMobile = isMobileViewport();
+
 function handleResize() {
+  const toggleBtn = document.getElementById('sidebarToggle');
+
+  if (!isDrawerBreakpoint()) {
+    setSidebarOpen(false);
+  } else if (toggleBtn) {
+    applyDrawerBtnTop(toggleBtn.getBoundingClientRect().top);
+  }
+
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
-    if (state.filtered.length) {
+    const nowMobile = isMobileViewport();
+    if (state.filtered.length && (nowMobile !== prevIsMobile || Object.keys(state.charts).length === 0)) {
+      prevIsMobile = nowMobile;
       renderCharts(state.filtered);
+    } else {
+      Object.values(state.charts).forEach((ch) => {
+        if (ch && typeof ch.resize === 'function') ch.resize();
+      });
     }
   }, 180);
 }
 
 async function init() {
   initThemeToggle();
+  initSidebarDrawer();
 
   state.raw = await loadDataset();
   populateRegionFilter(state.raw);
 
   ['regionFilter', 'magFilter', 'depthFilter'].forEach((id) => {
     const el = document.getElementById(id);
-    if (el) el.addEventListener('change', applyFilters);
+    if (el) {
+      el.addEventListener('change', () => {
+        applyFilters();
+        if (isDrawerBreakpoint()) setSidebarOpen(false);
+      });
+    }
   });
 
   const resetBtn = document.getElementById('resetBtn');
@@ -557,6 +897,7 @@ async function init() {
       document.getElementById('magFilter').value = '4.5';
       document.getElementById('depthFilter').value = 'ALL';
       applyFilters();
+      if (isDrawerBreakpoint()) setSidebarOpen(false);
     });
   }
 

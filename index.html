@@ -11,8 +11,10 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
 <body>
+  <div id="sidebarBackdrop" class="neu-backdrop" aria-hidden="true"></div>
+
   <div class="neu-shell">
-    <aside class="neu-sidebar">
+    <aside id="sidebarDrawer" class="neu-sidebar" aria-label="Navigasi dan Filter">
       <div class="neu-brand neu-inset">
         <div class="neu-brand-left">
           <span class="neu-dot"></span>
@@ -76,6 +78,10 @@
             </select>
           </div>
         </div>
+
+        <p class="neu-filter-note">
+          Filter untuk data yang lebih spesifik.
+        </p>
       </div>
 
       <div class="neu-card neu-source-card">
@@ -95,10 +101,26 @@
 
     <main class="neu-main">
       <header class="neu-topbar">
-        <div class="neu-card neu-title-card">
-          <span class="neu-kicker">Visualisasi Data 30 Hari</span>
-          <h1>Aktivitas Gempa Bumi Global</h1>
+        <div class="neu-topbar-left">
+          <button
+            id="sidebarToggle"
+            type="button"
+            class="neu-drawer-btn"
+            aria-label="Buka atau tutup menu filter"
+            aria-controls="sidebarDrawer"
+            aria-expanded="false"
+          >
+            <span></span>
+            <span></span>
+            <span></span>
+          </button>
+
+          <div class="neu-card neu-title-card">
+            <span class="neu-kicker">Visualisasi Data 30 Hari</span>
+            <h1>Aktivitas Gempa Bumi Global</h1>
+          </div>
         </div>
+
         <div class="neu-card neu-status-pill">
           <span class="neu-status-dot"></span>
           <span>Live Feed</span>
