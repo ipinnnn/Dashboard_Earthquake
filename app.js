@@ -255,7 +255,7 @@ function parseCSVText(csvText) {
 
 async function loadDataset() {
   try {
-    const res = await fetch('./DATASET/4.5_month.csv');
+    const res = await fetch('./Dataset/4.5_month.csv');
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const text = await res.text();
     const parsed = parseCSVText(text);
