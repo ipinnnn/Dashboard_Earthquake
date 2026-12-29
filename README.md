@@ -24,7 +24,7 @@ Buka `index.html` langsung di browser (atau pakai Live Server di VS Code)
 npx serve .
 ### atau
 python -m http.server 3000
-Buka http://localhost:3000
+### Buka http://localhost:3000
 
 ## Teknologi
 - Chart.js v4.4.7 (visualisasi)
