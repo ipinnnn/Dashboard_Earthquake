@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -14,8 +14,28 @@
   <div class="neu-shell">
     <aside class="neu-sidebar">
       <div class="neu-brand neu-inset">
-       <span class="neu-dot"></span>
-        <span>USGS Seismic</span>
+        <div class="neu-brand-left">
+          <span class="neu-dot"></span>
+          <span>USGS Seismic</span>
+        </div>
+
+        <label class="theme-switch" for="themeToggle" title="Ganti Light / Dark Mode">
+          <input type="checkbox" id="themeToggle" aria-label="Ganti Light / Dark Mode" />
+          <span class="theme-track">
+            <span class="theme-icon sun" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                <circle cx="12" cy="12" r="4"></circle>
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+              </svg>
+            </span>
+            <span class="theme-icon moon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+              </svg>
+            </span>
+            <span class="theme-thumb" aria-hidden="true"></span>
+          </span>
+        </label>
       </div>
 
       <div class="neu-card neu-filter-card">

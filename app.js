@@ -1,210 +1,88 @@
-const FALLBACK_DATA = [];
+const THEME_KEY = 'earthquake_dashboard_theme';
+const CSV_PATHS = ['../Dataset/4.5_month.csv', './Dataset/4.5_month.csv', 'DATASET/4.5_month.csv'];
 
-const NEU_THEME = {
-  surface: '#e6e8ec',
-  text: '#232b26',
-  muted: '#5c645e',
-  grid: 'rgba(92, 100, 94, 0.18)',
-  border: 'rgba(255, 255, 255, 0.88)',
+const FALLBACK_DATA = [
+  { time: '2026-11-30T03:07:41.000Z', place: '274 km ESE of Attu Station, Alaska', mag: 7.4, depth: 10.0 },
+  { time: '2026-12-18T12:54:45.000Z', place: 'East of Hokkaido, Japan', mag: 7.1, depth: 79.7 },
+  { time: '2026-11-30T13:35:59.000Z', place: '3 km S of Nueva Palestina, Mexico', mag: 6.8, depth: 127.0 },
+  { time: '2026-11-28T13:15:07.000Z', place: '62 km NNW of Yelizovo, Russia', mag: 6.7, depth: 191.0 },
+  { time: '2026-11-23T02:40:58.000Z', place: 'Vanuatu region', mag: 6.5, depth: 598.0 },
+  { time: '2026-12-18T07:06:48.000Z', place: '76 km SSW of Ende, Indonesia', mag: 5.9, depth: 104.5 }
+];
 
-  // Palet Bumi Gelap (anti-nabrak)
-  lineMain: '#5c4033', // Cokelat kayu / kulit pohon
-  lineMainFillTop: 'rgba(92, 64, 51, 0.28)',
-  lineMainFillBot: 'rgba(92, 64, 51, 0.02)',
-
-  lineStrong: '#c26d1f', // Ochre / tanah karat hangat
-  lineStrongFillTop: 'rgba(194, 109, 31, 0.20)',
-  lineStrongFillBot: 'rgba(194, 109, 31, 0.0)',
-
-  barTop: '#5b725e', // Olive / daun tua terang (sisi atas balok)
-  barMid: '#3f5243', // Hijau lumut gelap
-  barBot: '#29362c', // Dasar batang gelap
-
-  shallow: '#2d5a43', // Dangkal: Hijau hutan tua
-  shallowHighlight: '#4f8a6b',
-  shallowSide: '#1b3829',
-
-  intermediate: '#9c5221', // Menengah: Terracotta / tanah liat
-  intermediateHighlight: '#c97840',
-  intermediateSide: '#633111',
-
-  deep: '#2b3440', // Dalam: Batu basalt / arang
-  deepHighlight: '#505e70',
-  deepSide: '#181e26',
+const state = {
+  raw: [],
+  filtered: [],
+  charts: {}
 };
 
-Chart.defaults.color = NEU_THEME.muted;
-Chart.defaults.font.family = "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif";
-Chart.defaults.plugins.legend.labels.usePointStyle = true;
-Chart.defaults.plugins.legend.labels.padding = 16;
-
-// Plugin 3D shadow ringan untuk Line dan Bar
-const depth3DShadowPlugin = {
-  id: 'depth3DShadow',
-  beforeDatasetDraw(chart, args, pluginOptions) {
-    const { ctx } = chart;
-    ctx.save();
-    ctx.shadowColor = pluginOptions.color || 'rgba(28, 32, 29, 0.34)';
-    ctx.shadowBlur = pluginOptions.blur ?? 10;
-    ctx.shadowOffsetX = pluginOptions.offsetX ?? 4;
-    ctx.shadowOffsetY = pluginOptions.offsetY ?? 6;
-  },
-  afterDatasetDraw(chart) {
-    chart.ctx.restore();
-  },
-};
-
-// Plugin 3D Clay/Extruded untuk Doughnut (tanpa outline putih)
-const doughnut3DExtrudePlugin = {
-  id: 'doughnut3DExtrude',
-  beforeDatasetsDraw(chart) {
-    const meta = chart.getDatasetMeta(0);
-    if (!meta || meta.hidden || !meta.data.length) return;
-
-    const { ctx } = chart;
-    const depth = 5;
-    const sideColors = [
-      NEU_THEME.shallowSide,
-      NEU_THEME.intermediateSide,
-      NEU_THEME.deepSide,
-    ];
-
-    ctx.save();
-    for (let layer = depth; layer >= 1; layer--) {
-      meta.data.forEach((arc, i) => {
-        const props = arc.getProps(
-          ['x', 'y', 'startAngle', 'endAngle', 'innerRadius', 'outerRadius'],
-          true
-        );
-        if (props.startAngle === props.endAngle) return;
-
-        ctx.save();
-        if (layer === depth) {
-          ctx.shadowColor = 'rgba(20, 24, 22, 0.42)';
-          ctx.shadowBlur = 16;
-          ctx.shadowOffsetX = 0;
-          ctx.shadowOffsetY = 8;
-        }
-
-        ctx.beginPath();
-        ctx.arc(props.x, props.y + layer, props.outerRadius, props.startAngle, props.endAngle, false);
-        ctx.arc(props.x, props.y + layer, props.innerRadius, props.endAngle, props.startAngle, true);
-        ctx.closePath();
-
-        ctx.fillStyle = sideColors[i % sideColors.length];
-        ctx.fill();
-
-        if (layer < depth) {
-          ctx.strokeStyle = 'rgba(0, 0, 0, 0.14)';
-          ctx.lineWidth = 0.75;
-          ctx.stroke();
-        }
-        ctx.restore();
-      });
-    }
-    ctx.restore();
-  },
-  afterDatasetsDraw(chart) {
-    const meta = chart.getDatasetMeta(0);
-    if (!meta || meta.hidden || !meta.data.length) return;
-
-    const { ctx } = chart;
-    ctx.save();
-
-    meta.data.forEach((arc) => {
-      const props = arc.getProps(
-        ['x', 'y', 'startAngle', 'endAngle', 'innerRadius', 'outerRadius'],
-        true
-      );
-      if (props.startAngle === props.endAngle) return;
-
-      // Highlight bevel halus di sisi atas agar terlihat empuk/bulat seperti clay
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(props.x, props.y, props.outerRadius, props.startAngle, props.endAngle, false);
-      ctx.arc(props.x, props.y, props.innerRadius, props.endAngle, props.startAngle, true);
-      ctx.closePath();
-      ctx.clip();
-
-      const grad = ctx.createLinearGradient(
-        props.x,
-        props.y - props.outerRadius,
-        props.x,
-        props.y + props.outerRadius
-      );
-      grad.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
-      grad.addColorStop(0.5, 'rgba(255, 255, 255, 0.02)');
-      grad.addColorStop(1, 'rgba(0, 0, 0, 0.18)');
-      ctx.fillStyle = grad;
-      ctx.fill();
-
-      // Garis tepi luar & dalam super tipis gelap sebagai efek celah 3D
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-      ctx.restore();
-    });
-
-    ctx.restore();
-  },
-};
-
-function makeVerticalGradient(ctx, area, topColor, midColor, botColor) {
-  if (!area) return midColor || topColor;
-  const g = ctx.createLinearGradient(0, area.top, 0, area.bottom);
-  g.addColorStop(0, topColor);
-  if (midColor) g.addColorStop(0.55, midColor);
-  g.addColorStop(1, botColor);
-  return g;
+function isMobileViewport() {
+  return window.innerWidth <= 680;
 }
 
-function makeSliceGradient(ctx, chartArea, colorLight, colorDark) {
-  if (!chartArea) return colorDark;
-  const cx = (chartArea.left + chartArea.right) / 2;
-  const cy = (chartArea.top + chartArea.bottom) / 2;
-  const r = Math.min(chartArea.right - chartArea.left, chartArea.bottom - chartArea.top) / 2;
-  const g = ctx.createRadialGradient(cx - r * 0.18, cy - r * 0.22, r * 0.18, cx, cy, r * 1.08);
-  g.addColorStop(0, colorLight);
-  g.addColorStop(1, colorDark);
-  return g;
-}
-
-const charts = {
-  trend: null,
-  region: null,
-  depth: null,
-  scatter: null,
-};
-
-let allQuakes = [];
-
-function extractRegion(place) {
-  if (!place) return 'Tidak Diketahui';
-  const idx = place.lastIndexOf(', ');
-  if (idx !== -1) {
-    return place.slice(idx + 2).trim();
+function getThemePalette(theme) {
+  if (theme === 'dark') {
+    return {
+      text: '#cbd5e1',
+      grid: 'rgba(203, 213, 225, 0.12)',
+      tooltipBg: '#0b1018',
+      tooltipText: '#f8fafc',
+      lineMain: '#e2c7a8',
+      lineStrong: '#f59e0b',
+      barColor: '#4ade80',
+      depthColors: ['#34d399', '#d97706', '#94a3b8'],
+      scatterColors: ['#34d399', '#f59e0b', '#cbd5e1'],
+      pointBorder: '#172030'
+    };
   }
-  return place.trim();
+  return {
+    text: '#334155',
+    grid: 'rgba(15, 23, 42, 0.08)',
+    tooltipBg: '#0f172a',
+    tooltipText: '#f8fafc',
+    lineMain: '#4b3324',
+    lineStrong: '#d97706',
+    barColor: '#2d4a3e',
+    depthColors: ['#2d4a3e', '#9c5221', '#334155'],
+    scatterColors: ['#22c55e', '#b45309', '#334155'],
+    pointBorder: '#ffffff'
+  };
 }
 
-function getDepthCategory(depth) {
-  if (depth < 70) return 'shallow';
-  if (depth <= 300) return 'intermediate';
-  return 'deep';
+function getCurrentTheme() {
+  return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
 }
 
-function getDepthLabel(category) {
-  if (category === 'shallow') return 'Dangkal (< 70 km)';
-  if (category === 'intermediate') return 'Menengah (70–300 km)';
-  return 'Dalam (> 300 km)';
+function setTheme(theme) {
+  const normalized = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', normalized);
+  localStorage.setItem(THEME_KEY, normalized);
+
+  const toggle = document.getElementById('themeToggle');
+  if (toggle) toggle.checked = normalized === 'dark';
+
+  if (state.filtered.length) {
+    renderCharts(state.filtered);
+  }
 }
 
-function parseCSVLine(line) {
+function initThemeToggle() {
+  const saved = localStorage.getItem(THEME_KEY);
+  setTheme(saved === 'dark' ? 'dark' : 'light');
+
+  const toggle = document.getElementById('themeToggle');
+  if (toggle) {
+    toggle.addEventListener('change', (e) => {
+      setTheme(e.target.checked ? 'dark' : 'light');
+    });
+  }
+}
+
+function splitCSVLine(line) {
   const result = [];
   let current = '';
   let inQuotes = false;
-
-  for (let i = 0; i < line.length; i++) {
+  for (let i = 0; i < line.length; i += 1) {
     const ch = line[i];
     if (ch === '"') {
       inQuotes = !inQuotes;
@@ -219,524 +97,471 @@ function parseCSVLine(line) {
   return result;
 }
 
-function parseCSVText(csvText) {
-  const lines = csvText.trim().split(/\r?\n/);
-  if (lines.length < 2) return [];
+function extractRegion(place) {
+  if (!place) return 'Unknown';
+  const parts = place.split(',');
+  return parts[parts.length - 1].trim() || place.trim();
+}
 
-  const headers = parseCSVLine(lines[0]);
+function getDepthCategory(depth) {
+  if (depth < 70) return 'shallow';
+  if (depth <= 300) return 'intermediate';
+  return 'deep';
+}
+
+function getDepthLabel(cat) {
+  if (cat === 'shallow') return 'Dangkal (< 70 km)';
+  if (cat === 'intermediate') return 'Menengah (70–300 km)';
+  return 'Dalam (> 300 km)';
+}
+
+function parseCSVText(csvText) {
+  const lines = csvText.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (lines.length < 2) return [];
+  const headers = splitCSVLine(lines[0]).map((h) => h.trim());
   const idxTime = headers.indexOf('time');
-  const idxLat = headers.indexOf('latitude');
-  const idxLon = headers.indexOf('longitude');
   const idxDepth = headers.indexOf('depth');
   const idxMag = headers.indexOf('mag');
-  const idxMagType = headers.indexOf('magType');
   const idxPlace = headers.indexOf('place');
+  if (idxTime === -1 || idxMag === -1 || idxDepth === -1) return [];
 
   const records = [];
-  for (let i = 1; i < lines.length; i++) {
-    if (!lines[i].trim()) continue;
-    const cols = parseCSVLine(lines[i]);
-    const mag = parseFloat(cols[idxMag]);
-    const depth = parseFloat(cols[idxDepth]);
-    if (Number.isNaN(mag) || Number.isNaN(depth)) continue;
-
+  for (let i = 1; i < lines.length; i += 1) {
+    const cols = splitCSVLine(lines[i]);
+    const mag = Number.parseFloat(cols[idxMag]);
+    const depth = Number.parseFloat(cols[idxDepth]);
+    const time = cols[idxTime];
+    if (!time || Number.isNaN(mag) || Number.isNaN(depth)) continue;
+    const place = idxPlace >= 0 ? cols[idxPlace].replace(/^"|"$/g, '') : 'Unknown';
     records.push({
-      t: (cols[idxTime] || '').slice(0, 19),
-      lat: Math.round(parseFloat(cols[idxLat]) * 1000) / 1000,
-      lon: Math.round(parseFloat(cols[idxLon]) * 1000) / 1000,
-      d: Math.round(depth * 10) / 10,
-      m: Math.round(mag * 10) / 10,
-      mt: cols[idxMagType] || 'mb',
-      p: cols[idxPlace] || 'Unknown',
+      time,
+      place,
+      region: extractRegion(place),
+      mag,
+      depth,
+      depthCat: getDepthCategory(depth)
     });
   }
   return records;
 }
 
 async function loadDataset() {
-  try {
-    const res = await fetch('./Dataset/4.5_month.csv');
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const text = await res.text();
-    const parsed = parseCSVText(text);
-    if (parsed.length > 0) return parsed;
-  } catch (_) {}
-  return FALLBACK_DATA;
+  for (const path of CSV_PATHS) {
+    try {
+      const res = await fetch(path, { cache: 'no-store' });
+      if (!res.ok) continue;
+      const text = await res.text();
+      const parsed = parseCSVText(text);
+      if (parsed.length > 0) return parsed;
+    } catch (_) {
+      // Coba path berikutnya
+    }
+  }
+  return FALLBACK_DATA.map((d) => ({
+    ...d,
+    region: extractRegion(d.place),
+    depthCat: getDepthCategory(d.depth)
+  }));
 }
 
-function animateNumber(element, target, decimals = 0, suffix = '') {
-  const duration = 550;
+function animateNumber(el, target, decimals = 0, suffix = '') {
+  if (!el) return;
+  const startVal = Number.parseFloat(el.dataset.val || '0') || 0;
   const startTime = performance.now();
+  const duration = 450;
 
   function step(now) {
     const progress = Math.min((now - startTime) / duration, 1);
-    const eased = 1 - Math.pow(1 - progress, 3);
-    const current = target * eased;
-    element.textContent = `${current.toFixed(decimals)}${suffix}`;
+    const eased = 1 - (1 - progress) ** 3;
+    const current = startVal + (target - startVal) * eased;
+    el.textContent = `${current.toFixed(decimals)}${suffix}`;
     if (progress < 1) {
       requestAnimationFrame(step);
     } else {
-      element.textContent = `${target.toFixed(decimals)}${suffix}`;
+      el.dataset.val = String(target);
     }
   }
-
   requestAnimationFrame(step);
 }
 
-function populateRegionDropdown(quakes) {
+function populateRegionFilter(records) {
   const select = document.getElementById('regionFilter');
-  const counts = {};
+  if (!select) return;
+  const counts = new Map();
+  records.forEach((r) => counts.set(r.region, (counts.get(r.region) || 0) + 1));
+  const regions = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
 
-  quakes.forEach((q) => {
-    counts[q.region] = (counts[q.region] || 0) + 1;
-  });
-
-  const sortedRegions = Object.entries(counts).sort((a, b) => b[1] - a[1]);
-
-  sortedRegions.forEach(([region, count]) => {
+  select.innerHTML = '<option value="ALL">Semua Wilayah (Global)</option>';
+  regions.forEach((region) => {
     const opt = document.createElement('option');
     opt.value = region;
-    opt.textContent = `${region} (${count})`;
+    opt.textContent = region;
     select.appendChild(opt);
   });
 }
 
-function getFilteredQuakes() {
-  const regionVal = document.getElementById('regionFilter').value;
-  const magMin = parseFloat(document.getElementById('magFilter').value);
-  const depthVal = document.getElementById('depthFilter').value;
+function updateKPIs(records, totalAll) {
+  const totalEl = document.getElementById('kpiTotal');
+  const totalMetaEl = document.getElementById('kpiTotalMeta');
+  const maxMagEl = document.getElementById('kpiMaxMag');
+  const maxPlaceEl = document.getElementById('kpiMaxPlace');
+  const avgMagEl = document.getElementById('kpiAvgMag');
+  const avgDepthEl = document.getElementById('kpiAvgDepth');
 
-  return allQuakes.filter((q) => {
-    if (regionVal !== 'ALL' && q.region !== regionVal) return false;
-    if (q.m < magMin) return false;
-    if (depthVal !== 'ALL' && q.depthCat !== depthVal) return false;
-    return true;
-  });
-}
-
-function updateKPIs(filtered) {
-  const elTotal = document.getElementById('kpiTotal');
-  const elTotalMeta = document.getElementById('kpiTotalMeta');
-  const elMaxMag = document.getElementById('kpiMaxMag');
-  const elMaxPlace = document.getElementById('kpiMaxPlace');
-  const elAvgMag = document.getElementById('kpiAvgMag');
-  const elAvgDepth = document.getElementById('kpiAvgDepth');
-
-  if (filtered.length === 0) {
-    elTotal.textContent = '0';
-    elTotalMeta.textContent = 'Tidak ada data cocok dengan filter';
-    elMaxMag.textContent = '0.0 M';
-    elMaxPlace.textContent = '-';
-    elAvgMag.textContent = '0.00 M';
-    elAvgDepth.textContent = '0.0 km';
+  if (!records.length) {
+    animateNumber(totalEl, 0, 0);
+    if (totalMetaEl) totalMetaEl.textContent = 'Tidak ada data cocok dengan filter';
+    if (maxMagEl) maxMagEl.textContent = '0.0 M';
+    if (maxPlaceEl) maxPlaceEl.textContent = '-';
+    if (avgMagEl) avgMagEl.textContent = '0.00 M';
+    if (avgDepthEl) avgDepthEl.textContent = '0.0 km';
     return;
   }
 
-  let maxQuake = filtered[0];
+  let maxRecord = records[0];
   let sumMag = 0;
   let sumDepth = 0;
 
-  filtered.forEach((q) => {
-    if (q.m > maxQuake.m) maxQuake = q;
-    sumMag += q.m;
-    sumDepth += q.d;
+  records.forEach((r) => {
+    if (r.mag > maxRecord.mag) maxRecord = r;
+    sumMag += r.mag;
+    sumDepth += r.depth;
   });
 
-  const avgMag = sumMag / filtered.length;
-  const avgDepth = sumDepth / filtered.length;
-
-  animateNumber(elTotal, filtered.length, 0, '');
-  elTotalMeta.textContent = `Dari total ${allQuakes.length} kejadian tercatat`;
-  animateNumber(elMaxMag, maxQuake.m, 1, ' M');
-  elMaxPlace.textContent = maxQuake.p;
-  animateNumber(elAvgMag, avgMag, 2, ' M');
-  animateNumber(elAvgDepth, avgDepth, 1, ' km');
+  animateNumber(totalEl, records.length, 0);
+  if (totalMetaEl) totalMetaEl.textContent = `Dari ${totalAll} data USGS`;
+  if (maxMagEl) maxMagEl.textContent = `${maxRecord.mag.toFixed(1)} M`;
+  if (maxPlaceEl) maxPlaceEl.textContent = maxRecord.place;
+  if (avgMagEl) avgMagEl.textContent = `${(sumMag / records.length).toFixed(2)} M`;
+  if (avgDepthEl) avgDepthEl.textContent = `${(sumDepth / records.length).toFixed(1)} km`;
 }
 
-function updateTable(filtered) {
+function destroyCharts() {
+  Object.values(state.charts).forEach((ch) => {
+    if (ch && typeof ch.destroy === 'function') ch.destroy();
+  });
+  state.charts = {};
+}
+
+function renderCharts(records) {
+  destroyCharts();
+  const pal = getThemePalette(getCurrentTheme());
+  const isMobile = isMobileViewport();
+
+  // 1. Line Chart: Tren Harian
+  const byDate = new Map();
+  records.forEach((r) => {
+    const key = r.time.slice(0, 10);
+    const item = byDate.get(key) || { total: 0, strong: 0 };
+    item.total += 1;
+    if (r.mag >= 5.0) item.strong += 1;
+    byDate.set(key, item);
+  });
+  const dates = [...byDate.keys()].sort();
+  const dateLabels = dates.map((d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`);
+
+  const trendCtx = document.getElementById('trendChart');
+  if (trendCtx) {
+    state.charts.trend = new Chart(trendCtx, {
+      type: 'line',
+      data: {
+        labels: dateLabels,
+        datasets: [
+          {
+            label: 'Total Gempa (M ≥ 4.5)',
+            data: dates.map((d) => byDate.get(d).total),
+            borderColor: pal.lineMain,
+            backgroundColor: pal.lineMain,
+            borderWidth: 2.4,
+            tension: 0.35,
+            pointRadius: isMobile ? 1.8 : 2.5,
+            pointBorderColor: pal.pointBorder
+          },
+          {
+            label: 'Gempa Kuat (M ≥ 5.0)',
+            data: dates.map((d) => byDate.get(d).strong),
+            borderColor: pal.lineStrong,
+            backgroundColor: pal.lineStrong,
+            borderWidth: 2.2,
+            tension: 0.35,
+            pointRadius: isMobile ? 1.8 : 2.5,
+            pointBorderColor: pal.pointBorder
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: {
+            labels: {
+              color: pal.text,
+              usePointStyle: true,
+              boxWidth: isMobile ? 8 : 12,
+              padding: isMobile ? 10 : 16,
+              font: { size: isMobile ? 11 : 12 }
+            }
+          },
+          tooltip: {
+            backgroundColor: pal.tooltipBg,
+            titleColor: pal.tooltipText,
+            bodyColor: pal.tooltipText
+          }
+        },
+        scales: {
+          x: {
+            ticks: {
+              color: pal.text,
+              maxRotation: isMobile ? 60 : 45,
+              autoSkip: true,
+              maxTicksLimit: isMobile ? 8 : 16,
+              font: { size: isMobile ? 10 : 11 }
+            },
+            grid: { color: pal.grid }
+          },
+          y: {
+            beginAtZero: true,
+            ticks: { color: pal.text, font: { size: isMobile ? 10 : 11 } },
+            grid: { color: pal.grid }
+          }
+        }
+      }
+    });
+  }
+
+  // 2. Doughnut Chart: Kategori Kedalaman
+  const depthCounts = { shallow: 0, intermediate: 0, deep: 0 };
+  records.forEach((r) => {
+    depthCounts[r.depthCat] += 1;
+  });
+
+  const depthCtx = document.getElementById('depthChart');
+  if (depthCtx) {
+    state.charts.depth = new Chart(depthCtx, {
+      type: 'doughnut',
+      data: {
+        labels: ['Dangkal (< 70 km)', 'Menengah (70–300 km)', 'Dalam (> 300 km)'],
+        datasets: [
+          {
+            data: [depthCounts.shallow, depthCounts.intermediate, depthCounts.deep],
+            backgroundColor: pal.depthColors,
+            borderWidth: 0
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '56%',
+        plugins: {
+          legend: {
+            position: 'bottom',
+            labels: {
+              color: pal.text,
+              padding: isMobile ? 10 : 14,
+              font: { size: isMobile ? 11 : 12 }
+            }
+          },
+          tooltip: {
+            backgroundColor: pal.tooltipBg,
+            titleColor: pal.tooltipText,
+            bodyColor: pal.tooltipText
+          }
+        }
+      }
+    });
+  }
+
+  // 3. Bar Chart: Top 10 Wilayah
+  const regionMap = new Map();
+  records.forEach((r) => regionMap.set(r.region, (regionMap.get(r.region) || 0) + 1));
+  const topRegions = [...regionMap.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+
+  const regionCtx = document.getElementById('regionChart');
+  if (regionCtx) {
+    state.charts.region = new Chart(regionCtx, {
+      type: 'bar',
+      data: {
+        labels: topRegions.map(([name]) => name),
+        datasets: [
+          {
+            label: 'Jumlah Kejadian',
+            data: topRegions.map(([, count]) => count),
+            backgroundColor: pal.barColor,
+            borderRadius: 6
+          }
+        ]
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: pal.tooltipBg,
+            titleColor: pal.tooltipText,
+            bodyColor: pal.tooltipText
+          }
+        },
+        scales: {
+          x: {
+            beginAtZero: true,
+            ticks: { color: pal.text, font: { size: isMobile ? 10 : 11 } },
+            grid: { color: pal.grid }
+          },
+          y: {
+            ticks: { color: pal.text, font: { size: isMobile ? 10 : 11 } },
+            grid: { display: false }
+          }
+        }
+      }
+    });
+  }
+
+  // 4. Scatter Plot: Kedalaman vs Magnitudo
+  const byCat = {
+    shallow: records.filter((r) => r.depthCat === 'shallow').map((r) => ({ x: r.depth, y: r.mag, place: r.place })),
+    intermediate: records.filter((r) => r.depthCat === 'intermediate').map((r) => ({ x: r.depth, y: r.mag, place: r.place })),
+    deep: records.filter((r) => r.depthCat === 'deep').map((r) => ({ x: r.depth, y: r.mag, place: r.place }))
+  };
+
+  const scatterCtx = document.getElementById('scatterChart');
+  if (scatterCtx) {
+    state.charts.scatter = new Chart(scatterCtx, {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { label: 'Dangkal (< 70 km)', data: byCat.shallow, backgroundColor: pal.scatterColors[0] },
+          { label: 'Menengah (70–300 km)', data: byCat.intermediate, backgroundColor: pal.scatterColors[1] },
+          { label: 'Dalam (> 300 km)', data: byCat.deep, backgroundColor: pal.scatterColors[2] }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            labels: {
+              color: pal.text,
+              usePointStyle: true,
+              boxWidth: isMobile ? 8 : 12,
+              padding: isMobile ? 10 : 16,
+              font: { size: isMobile ? 11 : 12 }
+            }
+          },
+          tooltip: {
+            backgroundColor: pal.tooltipBg,
+            titleColor: pal.tooltipText,
+            bodyColor: pal.tooltipText,
+            callbacks: {
+              label(ctx) {
+                const raw = ctx.raw;
+                return `${raw.place}: ${raw.y.toFixed(1)} M, ${raw.x.toFixed(1)} km`;
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            title: { display: !isMobile, text: 'Kedalaman Hiposenter (km)', color: pal.text },
+            ticks: { color: pal.text, font: { size: isMobile ? 10 : 11 } },
+            grid: { color: pal.grid }
+          },
+          y: {
+            title: { display: !isMobile, text: 'Magnitudo (M)', color: pal.text },
+            ticks: { color: pal.text, font: { size: isMobile ? 10 : 11 } },
+            grid: { color: pal.grid }
+          }
+        }
+      }
+    });
+  }
+}
+
+function renderTable(records, totalAll) {
   const tbody = document.getElementById('quakeTableBody');
   const badge = document.getElementById('tableCountBadge');
-  tbody.innerHTML = '';
+  if (!tbody) return;
 
-  const top10 = [...filtered]
-    .sort((a, b) => b.m - a.m || b.t.localeCompare(a.t))
-    .slice(0, 10);
+  const sorted = [...records].sort((a, b) => b.mag - a.mag).slice(0, 10);
+  if (badge) {
+    badge.textContent = `Menampilkan ${sorted.length} dari ${totalAll}`;
+  }
 
-  badge.textContent = `Menampilkan ${top10.length} dari ${filtered.length} kejadian`;
-
-  if (top10.length === 0) {
-    const tr = document.createElement('tr');
-    tr.innerHTML = `<td colspan="5" style="text-align:center;color:${NEU_THEME.muted};">Tidak ada kejadian gempa untuk filter ini.</td>`;
-    tbody.appendChild(tr);
+  if (!sorted.length) {
+    tbody.innerHTML = '<tr><td colspan="5">Tidak ada data gempa yang sesuai filter.</td></tr>';
     return;
   }
 
-  top10.forEach((q) => {
-    const tr = document.createElement('tr');
-    const magClass = q.m >= 6.0 ? 'mag-high' : q.m >= 5.0 ? 'mag-mid' : 'mag-low';
-    const timeFormatted = q.t.replace('T', ' ');
+  tbody.innerHTML = sorted
+    .map((r) => {
+      const badgeClass = r.mag >= 6.0 ? 'badge-high' : r.mag >= 5.0 ? 'badge-mid' : 'badge-low';
+      const formattedTime = r.time.replace('T', ' ').replace('.000Z', '').slice(0, 19);
+      return `
+        <tr>
+          <td>${formattedTime}</td>
+          <td>${r.place}</td>
+          <td><span class="badge-mag ${badgeClass}">${r.mag.toFixed(1)}</span></td>
+          <td>${r.depth.toFixed(1)} km</td>
+          <td>${getDepthLabel(r.depthCat)}</td>
+        </tr>
+      `;
+    })
+    .join('');
+}
 
-    tr.innerHTML = `
-      <td class="mono">${timeFormatted}</td>
-      <td>${q.p}</td>
-      <td><span class="mag-pill ${magClass}">${q.m.toFixed(1)}</span></td>
-      <td class="mono">${q.d.toFixed(1)} km</td>
-      <td>${getDepthLabel(q.depthCat)}</td>
-    `;
-    tbody.appendChild(tr);
+function applyFilters() {
+  const regionVal = document.getElementById('regionFilter')?.value || 'ALL';
+  const magMin = Number.parseFloat(document.getElementById('magFilter')?.value || '4.5') || 4.5;
+  const depthVal = document.getElementById('depthFilter')?.value || 'ALL';
+
+  state.filtered = state.raw.filter((r) => {
+    if (regionVal !== 'ALL' && r.region !== regionVal) return false;
+    if (r.mag < magMin) return false;
+    if (depthVal !== 'ALL' && r.depthCat !== depthVal) return false;
+    return true;
   });
+
+  updateKPIs(state.filtered, state.raw.length);
+  renderCharts(state.filtered);
+  renderTable(state.filtered, state.raw.length);
 }
 
-function neuTooltip(callbacks = {}) {
-  return {
-    backgroundColor: '#f2f3f0',
-    titleColor: NEU_THEME.text,
-    bodyColor: NEU_THEME.text,
-    borderColor: 'rgba(92, 64, 51, 0.25)',
-    borderWidth: 1.5,
-    padding: 12,
-    cornerRadius: 14,
-    callbacks,
-  };
-}
-
-function renderTrendChart(filtered) {
-  const dailyMap = {};
-
-  filtered.forEach((q) => {
-    const dateKey = q.t.slice(0, 10);
-    if (!dailyMap[dateKey]) {
-      dailyMap[dateKey] = { total: 0, strong: 0 };
+let resizeTimer = null;
+function handleResize() {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    if (state.filtered.length) {
+      renderCharts(state.filtered);
     }
-    dailyMap[dateKey].total += 1;
-    if (q.m >= 5.0) dailyMap[dateKey].strong += 1;
-  });
-
-  const sortedDates = Object.keys(dailyMap).sort();
-  const labels = sortedDates.map((d) => {
-    const [, m, day] = d.split('-');
-    return `${day}/${m}`;
-  });
-  const totalSeries = sortedDates.map((d) => dailyMap[d].total);
-  const strongSeries = sortedDates.map((d) => dailyMap[d].strong);
-
-  if (charts.trend) charts.trend.destroy();
-
-  const ctx = document.getElementById('trendChart').getContext('2d');
-  charts.trend = new Chart(ctx, {
-    type: 'line',
-    data: {
-      labels,
-      datasets: [
-        {
-          label: 'Total Gempa (M ≥ 4.5)',
-          data: totalSeries,
-          borderColor: NEU_THEME.lineMain,
-          backgroundColor: (c) =>
-            makeVerticalGradient(
-              c.chart.ctx,
-              c.chart.chartArea,
-              NEU_THEME.lineMainFillTop,
-              null,
-              NEU_THEME.lineMainFillBot
-            ),
-          borderWidth: 3,
-          tension: 0.36,
-          fill: true,
-          pointRadius: 4,
-          pointHoverRadius: 7,
-          pointBackgroundColor: NEU_THEME.lineMain,
-          pointBorderColor: '#f5f6f3',
-          pointBorderWidth: 1.8,
-        },
-        {
-          label: 'Gempa Kuat (M ≥ 5.0)',
-          data: strongSeries,
-          borderColor: NEU_THEME.lineStrong,
-          backgroundColor: (c) =>
-            makeVerticalGradient(
-              c.chart.ctx,
-              c.chart.chartArea,
-              NEU_THEME.lineStrongFillTop,
-              null,
-              NEU_THEME.lineStrongFillBot
-            ),
-          borderWidth: 2.8,
-          tension: 0.36,
-          fill: true,
-          pointRadius: 3.8,
-          pointHoverRadius: 6.5,
-          pointBackgroundColor: NEU_THEME.lineStrong,
-          pointBorderColor: '#f5f6f3',
-          pointBorderWidth: 1.6,
-        },
-      ],
-    },
-    plugins: [depth3DShadowPlugin],
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        depth3DShadow: {
-          color: 'rgba(35, 30, 26, 0.32)',
-          blur: 9,
-          offsetX: 3,
-          offsetY: 6,
-        },
-        tooltip: neuTooltip({
-          title: (items) => `Tanggal: ${sortedDates[items[0].dataIndex]}`,
-          label: (context) => ` ${context.dataset.label}: ${context.parsed.y} kejadian`,
-        }),
-      },
-      scales: {
-        x: { grid: { color: NEU_THEME.grid } },
-        y: {
-          beginAtZero: true,
-          ticks: { precision: 0 },
-          grid: { color: NEU_THEME.grid },
-          title: { display: true, text: 'Jumlah Kejadian', color: NEU_THEME.muted },
-        },
-      },
-    },
-  });
-}
-
-function renderRegionChart(filtered) {
-  const counts = {};
-  filtered.forEach((q) => {
-    counts[q.region] = (counts[q.region] || 0) + 1;
-  });
-
-  const top10 = Object.entries(counts)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 10);
-
-  const labels = top10.map(([region]) => region);
-  const values = top10.map(([, count]) => count);
-
-  if (charts.region) charts.region.destroy();
-
-  const ctx = document.getElementById('regionChart').getContext('2d');
-  charts.region = new Chart(ctx, {
-    type: 'bar',
-    data: {
-      labels,
-      datasets: [
-        {
-          label: 'Jumlah Gempa',
-          data: values,
-          backgroundColor: (c) => {
-            const { chartArea, ctx: c2 } = c.chart;
-            if (!chartArea) return NEU_THEME.barMid;
-            const g = c2.createLinearGradient(chartArea.left, 0, chartArea.right, 0);
-            g.addColorStop(0, NEU_THEME.barBot);
-            g.addColorStop(0.55, NEU_THEME.barMid);
-            g.addColorStop(1, NEU_THEME.barTop);
-            return g;
-          },
-          borderColor: 'rgba(255, 255, 255, 0.45)',
-          borderWidth: { top: 1.5, left: 0, right: 1, bottom: 0 },
-          borderRadius: 3,
-          borderSkipped: false,
-        },
-      ],
-    },
-    plugins: [depth3DShadowPlugin],
-    options: {
-      indexAxis: 'y',
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        depth3DShadow: {
-          color: 'rgba(25, 34, 28, 0.36)',
-          blur: 8,
-          offsetX: 4,
-          offsetY: 5,
-        },
-        legend: { display: false },
-        tooltip: neuTooltip({
-          label: (context) => ` ${context.parsed.x} kejadian gempa`,
-        }),
-      },
-      scales: {
-        x: {
-          beginAtZero: true,
-          ticks: { precision: 0 },
-          grid: { color: NEU_THEME.grid },
-        },
-        y: {
-          grid: { display: false },
-        },
-      },
-    },
-  });
-}
-
-function renderDepthChart(filtered) {
-  const counts = { shallow: 0, intermediate: 0, deep: 0 };
-  filtered.forEach((q) => {
-    counts[q.depthCat] += 1;
-  });
-
-  if (charts.depth) charts.depth.destroy();
-
-  const ctx = document.getElementById('depthChart').getContext('2d');
-  charts.depth = new Chart(ctx, {
-    type: 'doughnut',
-    data: {
-      labels: ['Dangkal (< 70 km)', 'Menengah (70–300 km)', 'Dalam (> 300 km)'],
-      datasets: [
-        {
-          data: [counts.shallow, counts.intermediate, counts.deep],
-          backgroundColor: (c) => {
-            const { ctx: c2, chartArea } = c.chart;
-            const palette = [
-              [NEU_THEME.shallowHighlight, NEU_THEME.shallow],
-              [NEU_THEME.intermediateHighlight, NEU_THEME.intermediate],
-              [NEU_THEME.deepHighlight, NEU_THEME.deep],
-            ];
-            const pair = palette[c.dataIndex] || palette[0];
-            return makeSliceGradient(c2, chartArea, pair[0], pair[1]);
-          },
-          borderWidth: 0,
-          hoverOffset: 10,
-        },
-      ],
-    },
-    plugins: [doughnut3DExtrudePlugin],
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      cutout: '46%',
-      layout: {
-        padding: { top: 6, right: 12, bottom: 26, left: 12 },
-      },
-      plugins: {
-        legend: {
-          position: 'bottom',
-          labels: { padding: 18 },
-        },
-        tooltip: neuTooltip({
-          label: (context) => {
-            const total = filtered.length || 1;
-            const pct = ((context.parsed / total) * 100).toFixed(1);
-            return ` ${context.label}: ${context.parsed} (${pct}%)`;
-          },
-        }),
-      },
-    },
-  });
-}
-
-function renderScatterChart(filtered) {
-  const groups = {
-    shallow: [],
-    intermediate: [],
-    deep: [],
-  };
-
-  filtered.forEach((q) => {
-    groups[q.depthCat].push({
-      x: q.d,
-      y: q.m,
-      place: q.p,
-      time: q.t.replace('T', ' '),
-    });
-  });
-
-  if (charts.scatter) charts.scatter.destroy();
-
-  const ctx = document.getElementById('scatterChart').getContext('2d');
-  charts.scatter = new Chart(ctx, {
-    type: 'scatter',
-    data: {
-      datasets: [
-        {
-          label: 'Dangkal (< 70 km)',
-          data: groups.shallow,
-          backgroundColor: 'rgba(0, 168, 81, 0.65)',
-          pointRadius: 4.5,
-          pointHoverRadius: 7,
-        },
-        {
-          label: 'Menengah (70–300 km)',
-          data: groups.intermediate,
-          backgroundColor: 'rgba(156, 82, 33, 0.80)',
-          pointRadius: 4.5,
-          pointHoverRadius: 7,
-        },
-        {
-          label: 'Dalam (> 300 km)',
-          data: groups.deep,
-          backgroundColor: 'rgba(43, 52, 64, 0.84)',
-          pointRadius: 5,
-          pointHoverRadius: 7.5,
-        },
-      ],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        tooltip: neuTooltip({
-          label: (context) => {
-            const raw = context.raw;
-            return [
-              ` ${raw.place}`,
-              ` Magnitudo: ${raw.y} M | Kedalaman: ${raw.x} km`,
-              ` Waktu: ${raw.time} UTC`,
-            ];
-          },
-        }),
-      },
-      scales: {
-        x: {
-          beginAtZero: true,
-          grid: { color: NEU_THEME.grid },
-          title: { display: true, text: 'Kedalaman Hiposenter (km)', color: NEU_THEME.muted },
-        },
-        y: {
-          suggestedMin: 4.4,
-          grid: { color: NEU_THEME.grid },
-          title: { display: true, text: 'Magnitudo (M)', color: NEU_THEME.muted },
-        },
-      },
-    },
-  });
-}
-
-function refreshDashboard() {
-  const filtered = getFilteredQuakes();
-  updateKPIs(filtered);
-  updateTable(filtered);
-  renderTrendChart(filtered);
-  renderRegionChart(filtered);
-  renderDepthChart(filtered);
-  renderScatterChart(filtered);
+  }, 180);
 }
 
 async function init() {
-  const raw = await loadDataset();
-  allQuakes = raw.map((q) => ({
-    ...q,
-    region: extractRegion(q.p),
-    depthCat: getDepthCategory(q.d),
-  }));
+  initThemeToggle();
 
-  populateRegionDropdown(allQuakes);
+  state.raw = await loadDataset();
+  populateRegionFilter(state.raw);
 
-  document.getElementById('regionFilter').addEventListener('change', refreshDashboard);
-  document.getElementById('magFilter').addEventListener('change', refreshDashboard);
-  document.getElementById('depthFilter').addEventListener('change', refreshDashboard);
-  document.getElementById('resetBtn').addEventListener('click', () => {
-    document.getElementById('regionFilter').value = 'ALL';
-    document.getElementById('magFilter').value = '4.5';
-    document.getElementById('depthFilter').value = 'ALL';
-    refreshDashboard();
+  ['regionFilter', 'magFilter', 'depthFilter'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', applyFilters);
   });
 
-  refreshDashboard();
+  const resetBtn = document.getElementById('resetBtn');
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => {
+      document.getElementById('regionFilter').value = 'ALL';
+      document.getElementById('magFilter').value = '4.5';
+      document.getElementById('depthFilter').value = 'ALL';
+      applyFilters();
+    });
+  }
+
+  window.addEventListener('resize', handleResize);
+  applyFilters();
 }
 
-init();
+document.addEventListener('DOMContentLoaded', init);
