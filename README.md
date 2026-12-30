@@ -48,4 +48,6 @@ python -m http.server 3000
 | 2 | Google Gemini | Pembuatan Laporan & Dokumentasi | Membantu merapikan struktur laporan akhir proyek, menyesuaikan isi `README.md` dengan template, dan mengatasi kendala *push* ke GitHub serta *deployment* Vercel | Rendah |
 
 ### Screenshot Prompting
-![Screenshot Prompting](Ss/image.png)
+![Screenshot Prompting](Ss/1.png)
+![Screenshot Prompting](Ss/2.png)
+![Screenshot Prompting](Ss/3.png)
